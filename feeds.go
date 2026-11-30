@@ -18,6 +18,7 @@ import (
 
 const (
 	origin     = "https://www.ilsole24ore.com"
+	rssBase    = origin + "/rss/"
 	homepage   = "primapagina"
 	maxFeed    = 1 << 20
 	maxItems   = 64
@@ -130,15 +131,18 @@ func newFeedClient() *http.Client {
 	}
 }
 
+func feedEndpoint(id string) string {
+	if id == homepage {
+		return rssBase + "homepage.xml"
+	}
+	return rssBase + id + ".xml"
+}
+
 func fetchFeed(client *http.Client, id string) ([]article, error) {
 	if feedNames[id] == "" {
 		return nil, fmt.Errorf("unknown feed %q", id)
 	}
-	filename := id
-	if id == homepage {
-		filename = "homepage"
-	}
-	req, err := http.NewRequest(http.MethodGet, origin+"/rss/"+filename+".xml", nil)
+	req, err := http.NewRequest(http.MethodGet, feedEndpoint(id), nil)
 	if err != nil {
 		return nil, err
 	}
