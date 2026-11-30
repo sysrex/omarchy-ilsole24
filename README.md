@@ -44,11 +44,11 @@ The five default feeds are Homepage, Italia, Economia, Finanza, and Norme e Trib
 On Omarchy installs with Lua bindings, add entries like these to `~/.config/hypr/bindings.lua` using free shortcuts. When you use explicit browser profile flags, put the same flags in the homepage command or use your installed desktop entry.
 
 ```lua
-o.bind("SUPER + CTRL + R", "Sole Reader headlines", "sole-reader")
-o.bind("SUPER + CTRL + SHIFT + R", "Sole Reader homepage", "omarchy-launch-webapp https://www.ilsole24ore.com")
+o.bind("SUPER + CTRL + F8", "Sole Reader headlines", "sole-reader")
+o.bind("SUPER + CTRL + F9", "Sole Reader homepage", "omarchy-launch-webapp https://www.ilsole24ore.com")
 ```
 
-On older Hyprland installs, use the matching form in `bindings.conf`, such as `bind = SUPER CTRL, R, exec, sole-reader`. For a session with neither graphical picker, bind your terminal emulator to run `sole-reader terminal`.
+On older Hyprland installs, use the matching form in `bindings.conf`, such as `bind = SUPER CTRL, F8, exec, sole-reader`. For a session with neither graphical picker, bind your terminal emulator to run `sole-reader terminal`.
 
 ## v2 · Config, notifications, and Waybar
 
@@ -65,7 +65,7 @@ Create `$XDG_CONFIG_HOME/sole-reader/config.json` (usually `~/.config/sole-reade
 }
 ```
 
-`launcher_name` sets the picker prompt and notification app label. Use the same label when installing the v0 launcher. Refresh intervals can be 30–1440 minutes. The additional supported feed IDs are `mondo`, `tecnologia`, `finanza-personale`, `management`, `cultura`, `salute`, `viaggi`, `food`, `moda`, `motori`, `casa`, `sport24`, `commenti`, and `radiocor`. Notifications require `primapagina` in the list.
+`launcher_name` sets the picker prompt and notification app label. Use the same label when installing the v0 launcher. Refresh intervals can be 30–1440 minutes. The additional supported feed IDs are `mondo`, `tecnologia`, `finanza-personale`, `management`, `cultura`, `salute`, `viaggi`, `food`, `moda`, `motori`, `casa`, `sport24`, `commenti`, and `radiocor`. Notifications require `primapagina` in the list. That ID fetches the publisher's `homepage.xml` feed directly.
 
 After the first successful homepage refresh establishes a baseline, one notification summarizes newly seen homepage headlines per refresh. The current Omarchy notification helper lets you click through to the newest of those articles. On installs with only `notify-send`, the notification displays the headline and you can open it from the picker.
 
