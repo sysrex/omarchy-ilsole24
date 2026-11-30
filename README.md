@@ -44,11 +44,11 @@ The five default feeds are Homepage, Italia, Economia, Finanza, and Norme e Trib
 On Omarchy installs with Lua bindings, add entries like these to `~/.config/hypr/bindings.lua` using free shortcuts. When you use explicit browser profile flags, put the same flags in the homepage command or use your installed desktop entry.
 
 ```lua
-o.bind("SUPER + CTRL + R", "Sole Reader headlines", "sole-reader")
-o.bind("SUPER + CTRL + SHIFT + R", "Sole Reader homepage", "omarchy-launch-webapp https://www.ilsole24ore.com")
+o.bind("SUPER + CTRL + F8", "Sole Reader headlines", "sole-reader")
+o.bind("SUPER + CTRL + F9", "Sole Reader homepage", "omarchy-launch-webapp https://www.ilsole24ore.com")
 ```
 
-On older Hyprland installs, use the matching form in `bindings.conf`, such as `bind = SUPER CTRL, R, exec, sole-reader`. For a session with neither graphical picker, bind your terminal emulator to run `sole-reader terminal`.
+On older Hyprland installs, use the matching form in `bindings.conf`, such as `bind = SUPER CTRL, F8, exec, sole-reader`. For a session with neither graphical picker, bind your terminal emulator to run `sole-reader terminal`.
 
 ## v2 · Config, notifications, and Waybar
 
