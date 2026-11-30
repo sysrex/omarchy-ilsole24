@@ -65,7 +65,7 @@ Create `$XDG_CONFIG_HOME/sole-reader/config.json` (usually `~/.config/sole-reade
 }
 ```
 
-`launcher_name` sets the picker prompt and notification app label. Use the same label when installing the v0 launcher. Refresh intervals can be 30–1440 minutes. The additional supported feed IDs are `mondo`, `tecnologia`, `finanza-personale`, `management`, `cultura`, `salute`, `viaggi`, `food`, `moda`, `motori`, `casa`, `sport24`, `commenti`, and `radiocor`. Notifications require `primapagina` in the list.
+`launcher_name` sets the picker prompt and notification app label. Use the same label when installing the v0 launcher. Refresh intervals can be 30–1440 minutes. The additional supported feed IDs are `mondo`, `tecnologia`, `finanza-personale`, `management`, `cultura`, `salute`, `viaggi`, `food`, `moda`, `motori`, `casa`, `sport24`, `commenti`, and `radiocor`. Notifications require `primapagina` in the list. That ID fetches the publisher's `homepage.xml` feed directly.
 
 After the first successful homepage refresh establishes a baseline, one notification summarizes newly seen homepage headlines per refresh. The current Omarchy notification helper lets you click through to the newest of those articles. On installs with only `notify-send`, the notification displays the headline and you can open it from the picker.
 

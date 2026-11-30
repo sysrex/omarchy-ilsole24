@@ -134,7 +134,11 @@ func fetchFeed(client *http.Client, id string) ([]article, error) {
 	if feedNames[id] == "" {
 		return nil, fmt.Errorf("unknown feed %q", id)
 	}
-	req, err := http.NewRequest(http.MethodGet, origin+"/rss/"+id+".xml", nil)
+	filename := id
+	if id == homepage {
+		filename = "homepage"
+	}
+	req, err := http.NewRequest(http.MethodGet, origin+"/rss/"+filename+".xml", nil)
 	if err != nil {
 		return nil, err
 	}

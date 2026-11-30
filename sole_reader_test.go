@@ -35,11 +35,12 @@ func TestFeedBoundary(t *testing.T) {
 		"/rss/italia.xml",
 		"/rss/primapagina.xml?other",
 		"/rss/primapagina.xml",
+		"/rss/homepage.xml",
 	} {
 		requests := 0
 		client.Transport = transportFunc(func(req *http.Request) (*http.Response, error) {
 			requests++
-			if got := req.URL.String(); got != origin+"/rss/primapagina.xml" || req.Method != http.MethodGet || req.Header.Get("User-Agent") == "" {
+			if got := req.URL.String(); got != origin+"/rss/homepage.xml" || req.Method != http.MethodGet || req.Header.Get("User-Agent") == "" {
 				t.Fatalf("unexpected feed request: %s %s", req.Method, got)
 			}
 			return &http.Response{
