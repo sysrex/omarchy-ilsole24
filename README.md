@@ -123,6 +123,22 @@ On installs running Waybar, add `"custom/sole-reader"` to one of your module lis
 
 The module shows the number of distinct cached headlines in the configured feeds, with the latest title in its tooltip. Clicking opens the picker. The status command only reads the cache, so use the timer if the count should stay fresh while the picker is closed.
 
+### Optional Omarchy 4 bar widget
+
+Build `sole-reader` as described above. From this checkout, copy the plugin files into Quattro's plugin directory and rescan the running shell.
+
+```sh
+plugin_id=io.github.sysrex.sole-reader
+plugin_dir="$HOME/.config/omarchy/plugins/$plugin_id"
+mkdir -p "$plugin_dir"
+cp manifest.json BarWidget.qml "$plugin_dir/"
+omarchy-shell shell rescanPlugins
+```
+
+Once `io.github.sysrex.sole-reader` appears in `omarchy plugin list`, enable it with `omarchy plugin enable io.github.sysrex.sole-reader`.
+
+Click the newspaper icon on the right side of the bar to open the existing headline picker. The widget checks the desktop session's `PATH` and falls back to `~/.local/bin`. If it cannot find `sole-reader`, it shows an Omarchy desktop notification.
+
 ## Checks
 
 ```sh
