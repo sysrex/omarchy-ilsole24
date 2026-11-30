@@ -9,11 +9,14 @@ import (
 	"html"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
+	"unsafe"
 )
 
 const usage = "Usage: sole-reader [pick | terminal | refresh | waybar]"
@@ -83,14 +86,14 @@ func run(args []string) error {
 	if refreshErr != nil {
 		fmt.Fprintln(os.Stderr, "sole-reader:", refreshErr)
 	}
-	item, err := pick(items, cfg.LauncherName, mode == "terminal")
+	item, err := pick(items, cfg.LauncherName, mode == "terminal", 2*time.Minute)
 	if err != nil || item == nil {
 		return err
 	}
-	return launch(cfg, *item)
+	return launch(cfg, *item, 4*time.Second)
 }
 
-func pick(items []headline, name string, terminal bool) (*article, error) {
+func pick(items []headline, name string, terminal bool, menuTimeout time.Duration) (*article, error) {
 	// simplify: 80 rows keep Omarchy's single shell payload below Linux's argument limit.
 	// Add feed filtering or paging if the picker needs to surface more cached headlines.
 	items = items[:min(len(items), 80)]
@@ -114,7 +117,7 @@ func pick(items []headline, name string, terminal bool) (*article, error) {
 			sep    string
 			cancel int
 		}{
-			{"omarchy-menu-select", []string{name}, "\t", "\t", 1},
+			{"omarchy-menu-select", []string{name, "--", "--width", "560", "--maxheight", "440"}, "\t", "\t", 1},
 			{"walker", []string{"--dmenu", "--placeholder", name}, "", "  —  ", 130},
 		} {
 			if _, err := exec.LookPath(menu.name); err != nil {
@@ -126,27 +129,49 @@ func pick(items []headline, name string, terminal bool) (*article, error) {
 				rows[i] = strings.Replace(label, "\t", menu.sep, 1)
 				fmt.Fprintln(&input, menu.prefix+rows[i])
 			}
-			cmd := exec.Command(menu.name, menu.args...)
-			cmd.Stdin, cmd.Stderr = strings.NewReader(input.String()), os.Stderr
+			signals, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+			ctx, cancel := context.WithTimeout(signals, menuTimeout)
+			cmd := exec.CommandContext(ctx, menu.name, menu.args...)
+			cmd.Stdin = strings.NewReader(input.String())
+			cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+			cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM) }
+			cmd.WaitDelay = time.Second
 			out, err := cmd.Output()
-			if failure, ok := err.(*exec.ExitError); ok && failure.ExitCode() == menu.cancel {
-				return nil, nil
+			ctxErr := ctx.Err()
+			cancel()
+			stop()
+			if ctxErr != nil {
+				return nil, fmt.Errorf("%s: %w", menu.name, ctxErr)
 			}
 			if err != nil {
+				failure, _ := err.(*exec.ExitError)
+				if failure != nil && failure.ExitCode() == menu.cancel &&
+					(menu.name != "omarchy-menu-select" || len(failure.Stderr) == 0) {
+					return nil, nil
+				}
 				fmt.Fprintf(os.Stderr, "sole-reader: %s: %v\n", menu.name, err)
+				if failure != nil {
+					os.Stderr.Write(failure.Stderr)
+				}
 				continue
 			}
 			return matchSelection(items, rows, strings.TrimRight(string(out), "\r\n"))
 		}
 	}
 
-	for _, label := range labels {
-		fmt.Println(strings.Replace(label, "\t", "\n    ", 1))
+	interactive := terminal || stdinIsTerminal()
+	if interactive {
+		for _, label := range labels {
+			fmt.Println(strings.Replace(label, "\t", "\n    ", 1))
+		}
+		fmt.Fprintf(os.Stderr, "%s — enter a number (blank to cancel): ", name)
 	}
-	fmt.Fprintf(os.Stderr, "%s — enter a number (blank to cancel): ", name)
 	in := bufio.NewScanner(os.Stdin)
 	if !in.Scan() {
-		return nil, in.Err()
+		if err := in.Err(); err != nil || interactive {
+			return nil, err
+		}
+		return nil, errors.New("no usable stdin for terminal picker; run sole-reader terminal in a terminal")
 	}
 	choice := strings.TrimSpace(in.Text())
 	if choice == "" {
@@ -157,6 +182,12 @@ func pick(items []headline, name string, terminal bool) (*article, error) {
 		return nil, fmt.Errorf("choose a number from 1 through %d", len(items))
 	}
 	return &items[i-1].article, nil
+}
+
+func stdinIsTerminal() bool {
+	var termios syscall.Termios
+	_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, os.Stdin.Fd(), syscall.TCGETS, uintptr(unsafe.Pointer(&termios)))
+	return errno == 0
 }
 
 func matchSelection(items []headline, rows []string, choice string) (*article, error) {
@@ -185,14 +216,28 @@ func launchArgs(cfg config, item article) ([]string, error) {
 	return args, nil
 }
 
-func launch(cfg config, item article) error {
+func launch(cfg config, item article, grace time.Duration) error {
 	args, err := launchArgs(cfg, item)
 	if err != nil {
 		return err
 	}
 	cmd := exec.Command("omarchy-launch-webapp", args...)
-	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
-	return cmd.Run()
+	cmd.Stderr = os.Stderr
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	timer := time.NewTimer(grace)
+	defer timer.Stop()
+	select {
+	case err = <-done:
+	case <-timer.C:
+	}
+	if err != nil {
+		return fmt.Errorf("omarchy-launch-webapp: %w", err)
+	}
+	return nil
 }
 
 func notify(cfg config, fresh []article) error {

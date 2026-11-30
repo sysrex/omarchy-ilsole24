@@ -23,12 +23,15 @@ const (
 type snapshot struct {
 	Checked  time.Time `json:"checked"`
 	Failures int       `json:"failures,omitempty"`
+	Endpoint string    `json:"endpoint,omitempty"`
 	Ready    bool      `json:"ready"`
 	Items    []article `json:"items,omitempty"`
 	Seen     []string  `json:"seen,omitempty"`
 }
 
 type cache map[string]snapshot
+
+var errInvalidJSON = errors.New("invalid JSON")
 
 func readJSON(path string, limit int64, dest any, strict bool) error {
 	file, err := os.Open(path)
@@ -44,28 +47,30 @@ func readJSON(path string, limit int64, dest any, strict bool) error {
 		return err
 	}
 	if int64(len(body)) > limit {
-		return fmt.Errorf("%s exceeds %d bytes", path, limit)
+		return fmt.Errorf("%s: %w: exceeds %d bytes", path, errInvalidJSON, limit)
 	}
 	decoder := json.NewDecoder(bytes.NewReader(body))
 	if strict {
 		decoder.DisallowUnknownFields()
 	}
 	if err := decoder.Decode(dest); err != nil {
-		return fmt.Errorf("%s: %w", path, err)
+		return fmt.Errorf("%s: %w: %w", path, errInvalidJSON, err)
 	}
 	if decoder.Decode(new(any)) != io.EOF {
-		return fmt.Errorf("%s: extra data after JSON", path)
+		return fmt.Errorf("%s: %w: extra data after JSON", path, errInvalidJSON)
 	}
 	return nil
 }
 
 func loadCache(path string) (cache, error) {
 	var saved cache
-	err := readJSON(path, maxCache, &saved, false)
+	if err := readJSON(path, maxCache, &saved, false); err != nil {
+		return nil, err
+	}
 	if saved == nil {
 		saved = make(cache)
 	}
-	return saved, err
+	return saved, nil
 }
 
 func saveCache(path string, saved cache) error {
@@ -137,7 +142,9 @@ func refresh(path string, cfg config, client *http.Client) (cache, []article, er
 		return nil, nil, err
 	}
 	saved, err := loadCache(path)
-	if err != nil {
+	if errors.Is(err, errInvalidJSON) {
+		saved = make(cache)
+	} else if err != nil {
 		return nil, nil, err
 	}
 
@@ -151,7 +158,20 @@ func refresh(path string, cfg config, client *http.Client) (cache, []article, er
 	now := time.Now()
 	interval := time.Duration(cfg.RefreshMinutes) * time.Minute
 	for _, id := range cfg.Feeds {
-		if saved[id].due(now, interval) {
+		s := saved[id]
+		endpoint := feedEndpoint(id)
+		previousEndpoint := s.Endpoint
+		if previousEndpoint == "" && s.Failures > 0 {
+			// Legacy failures may have come from the original ID-based endpoint.
+			previousEndpoint = rssBase + id + ".xml"
+		}
+		endpointChanged := previousEndpoint != "" && previousEndpoint != endpoint
+		if endpointChanged {
+			s.Failures = 0
+		}
+		if endpointChanged || s.due(now, interval) {
+			s.Endpoint = endpoint
+			saved[id] = s
 			pending++
 			go func() {
 				items, err := fetchFeed(client, id)

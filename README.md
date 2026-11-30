@@ -2,6 +2,8 @@
 
 Sole Reader is a personal, keyboard-first reader for Il Sole 24 Ore and has no official affiliation with the publisher. The Go CLI reads public RSS metadata. Your Omarchy web app opens the live site in your Chromium-based browser, where you sign in with your own subscription to read subscriber articles. The CLI performs no article requests, scraping, or login automation.
 
+On Omarchy 4, you can install the [native bar widget](#optional-omarchy-4-bar-widget) for one-click access to the headline picker.
+
 ## v0 · Install the web app
 
 1. Open `https://www.ilsole24ore.com` in the regular browser and profile that Omarchy uses for web apps. Sign in there first. Omarchy chooses a supported Chromium-based default browser or falls back to its configured Chromium-based browser. Check your local `omarchy-launch-webapp` if you use a different default browser.
@@ -123,6 +125,26 @@ On installs running Waybar, add `"custom/sole-reader"` to one of your module lis
 
 The module shows the number of distinct cached headlines in the configured feeds, with the latest title in its tooltip. Clicking opens the picker. The status command only reads the cache, so use the timer if the count should stay fresh while the picker is closed.
 
+### Optional Omarchy 4 bar widget
+
+The widget requires Omarchy 4 (Quattro), the `sole-reader` CLI, and a Chromium-based browser supported by `omarchy-launch-webapp`. Build the CLI with Go 1.22 or later as described above, or unpack the archive for your architecture from the [GitHub release](https://github.com/sysrex/omarchy-ilsole24/releases/latest) and install its binary.
+
+```sh
+mkdir -p "$HOME/.local/bin"
+install -m 755 ./sole-reader "$HOME/.local/bin/sole-reader"
+omarchy plugin add https://github.com/sysrex/omarchy-ilsole24.git --enable
+```
+
+If you built the CLI directly into `~/.local/bin`, run only the `omarchy plugin add` command. Omarchy prompts for confirmation before installing the plugin. The widget runs only when clicked and uses the CLI's public RSS and browser launcher paths.
+
+Click the newspaper icon on the right side of the bar to open the existing headline picker. The widget checks the desktop session's `PATH` and falls back to `~/.local/bin`. If it cannot find `sole-reader`, it shows an Omarchy desktop notification.
+
+### Uninstall
+
+Run `omarchy plugin remove io.github.sysrex.sole-reader` to remove the widget. If you created the optional background timer, run `systemctl --user disable --now sole-reader.timer` before deleting the two user unit files, then run `systemctl --user daemon-reload`.
+
+Remove the CLI from its installation directory and remove any shortcuts or Waybar entries you added. If you installed the separate web launcher, run `omarchy-webapp-remove "Sole Reader"`. You can also delete the `sole-reader` subdirectories in your XDG cache and config directories to remove cached headlines and preferences.
+
 ## Checks
 
 ```sh
@@ -132,3 +154,7 @@ go build -o /tmp/sole-reader .
 ```
 
 The tests cover the RSS request boundary, redirects, metadata parsing, backoff, homepage detection, and selection validation with a stub launcher. For a desktop smoke test, run `sole-reader refresh`, check the output of `sole-reader waybar`, then run `sole-reader` and select one headline. Check that it opens in the signed-in web-app profile. Press Escape on a second run to check cancellation.
+
+## License
+
+Sole Reader source code and documentation are available under the [MIT License](LICENSE).
