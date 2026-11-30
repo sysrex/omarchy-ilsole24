@@ -3,6 +3,7 @@
   "id": "io.github.sysrex.sole-reader",
   "name": "Sole Reader",
   "version": "1.0.0",
+  "author": "sysrex",
   "description": "Opens the Sole Reader headline picker from the Omarchy bar.",
   "kinds": ["bar-widget"],
   "entryPoints": {

@@ -1,10 +1,13 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -175,20 +178,25 @@ func TestPickerDelegatesOnlyMatchedRow(t *testing.T) {
 	t.Setenv("WAYLAND_DISPLAY", "test")
 	t.Setenv("XDG_CONFIG_HOME", dir)
 	t.Setenv("XDG_CACHE_HOME", dir)
-	t.Setenv("LAUNCH_LOG", filepath.Join(dir, "launch.log"))
+	logPath := filepath.Join(dir, "launch.log")
+	t.Setenv("LAUNCH_LOG", logPath)
 	write := func(name, body string) {
 		t.Helper()
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0700); err != nil {
 			t.Fatal(err)
 		}
 	}
-	write("omarchy-menu-select", "#!/bin/sh\nIFS= read -r row\nprintf '%s\\n' \"${row#?}\"")
+	write("omarchy-menu-select", `#!/bin/sh
+[ "$*" = 'Sole Reader -- --width 560 --maxheight 440' ] || exit 2
+IFS= read -r row
+printf '%s\n' "${row#?}"
+`)
 	write("walker", "#!/bin/sh\nexit 99")
 	write("omarchy-launch-webapp", "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$LAUNCH_LOG\"")
 	if err := os.Mkdir(filepath.Join(dir, "sole-reader"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	write("sole-reader/config.json", `{"feeds":["primapagina"],"browser_profile":"Profile 1"}`)
+	write("sole-reader/config.json", `{"feeds":["primapagina"],"browser_profile":"Profile 1","browser_data_dir":"/home/user/Browser Data"}`)
 	path := filepath.Join(dir, "sole-reader", "headlines.json")
 	item := article{Title: "Headline", URL: origin + "/art/story"}
 	if err := saveCache(path, cache{homepage: {Checked: time.Now(), Ready: true, Items: []article{item}}}); err != nil {
@@ -197,20 +205,31 @@ func TestPickerDelegatesOnlyMatchedRow(t *testing.T) {
 	if err := run([]string{"pick"}); err != nil {
 		t.Fatal(err)
 	}
-	log, err := os.ReadFile(os.Getenv("LAUNCH_LOG"))
-	if err != nil || string(log) != item.URL+"\n--profile-directory=Profile 1\n" {
-		t.Fatalf("launcher received %q, err=%v", log, err)
+	checkLaunch := func() {
+		t.Helper()
+		log, err := os.ReadFile(logPath)
+		if err != nil || string(log) != item.URL+"\n--profile-directory=Profile 1\n--user-data-dir=/home/user/Browser Data\n" {
+			t.Fatalf("launcher received %q, err=%v", log, err)
+		}
 	}
-	write("omarchy-menu-select", "#!/bin/sh\nexit 2")
-	write("walker", "#!/bin/sh\nprintf '%s\\n' '' > \"$LAUNCH_LOG\"\nIFS= read -r row\nprintf '%s\\n' \"$row\"")
+	checkLaunch()
+	if err := os.Remove(logPath); err != nil {
+		t.Fatal(err)
+	}
+	stderr := captureDesktopStderr(t)
+	write("omarchy-menu-select", "#!/bin/sh\necho 'mktemp: failed to create file' >&2\nexit 1")
+	write("walker", "#!/bin/sh\nIFS= read -r row\nprintf '%s\\n' \"$row\"")
 	if err := run(nil); err != nil {
 		t.Fatalf("Walker fallback: %v", err)
 	}
-	log, err = os.ReadFile(os.Getenv("LAUNCH_LOG"))
-	if err != nil || string(log) != item.URL+"\n--profile-directory=Profile 1\n" {
-		t.Fatalf("Walker launcher received %q, err=%v", log, err)
+	checkLaunch()
+	diagnostics, err := os.ReadFile(stderr)
+	if err != nil || !strings.Contains(string(diagnostics), "mktemp: failed to create file") {
+		t.Fatalf("missing picker diagnostics: %q, %v", diagnostics, err)
 	}
-	write("omarchy-launch-webapp", "#!/bin/sh\nexit 99")
+	if err := os.Remove(filepath.Join(dir, "omarchy-launch-webapp")); err != nil {
+		t.Fatal(err)
+	}
 	write("walker", "#!/bin/sh\nexit 99")
 	write("omarchy-menu-select", "#!/bin/sh\nexit 1")
 	if err := run(nil); err != nil {
@@ -219,5 +238,138 @@ func TestPickerDelegatesOnlyMatchedRow(t *testing.T) {
 	write("omarchy-menu-select", "#!/bin/sh\nprintf '%s\\n' 'https://www.ilsole24ore.com/art/forged'")
 	if err := run(nil); err == nil || !strings.Contains(err.Error(), "unknown selection") {
 		t.Fatalf("invalid menu output: %v", err)
+	}
+}
+
+func captureDesktopStderr(t *testing.T) string {
+	t.Helper()
+	log, err := os.CreateTemp(t.TempDir(), "stderr-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := os.Stderr
+	os.Stderr = log
+	t.Cleanup(func() {
+		os.Stderr = original
+		log.Close()
+	})
+	return log.Name()
+}
+
+func TestLaunchReportsEarlyFailureAndReturnsWhileRunning(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	stderr := captureDesktopStderr(t)
+	item := article{URL: origin + "/art/story"}
+	script := filepath.Join(dir, "omarchy-launch-webapp")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\necho 'Chrome startup failed' >&2\nexit 23\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	var failure *exec.ExitError
+	if err := launch(config{}, item, time.Second); !errors.As(err, &failure) || failure.ExitCode() != 23 {
+		t.Fatalf("launcher failure: %v", err)
+	}
+	log, err := os.ReadFile(stderr)
+	if err != nil || !strings.Contains(string(log), "Chrome startup failed") {
+		t.Fatalf("missing launcher diagnostics: %q, %v", log, err)
+	}
+
+	t.Setenv("LAUNCH_RELEASE", filepath.Join(dir, "release"))
+	if err := os.WriteFile(script, []byte(`#!/bin/sh
+echo 'Chrome startup in progress' >&2
+while [ -d "${LAUNCH_RELEASE%/*}" ] && [ ! -e "$LAUNCH_RELEASE" ]; do /bin/sleep 0.01; done
+`), 0700); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- launch(config{}, item, 100*time.Millisecond) }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("launch waited for the browser to exit")
+	}
+	log, err = os.ReadFile(stderr)
+	if err != nil || !strings.Contains(string(log), "Chrome startup in progress") {
+		t.Fatalf("missing diagnostics at end of grace period: %q, %v", log, err)
+	}
+}
+
+func TestPickerTerminalFallback(t *testing.T) {
+	t.Setenv("WAYLAND_DISPLAY", "")
+	t.Setenv("DISPLAY", "")
+	items := []headline{{article{Title: "Headline", URL: origin + "/art/story"}, "Homepage"}}
+	original := os.Stdin
+	t.Cleanup(func() { os.Stdin = original })
+	stderr := captureDesktopStderr(t)
+	in, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Stdin = in
+	if _, err := pick(items, "Sole Reader", false, time.Second); err == nil || !strings.Contains(err.Error(), "no usable stdin") {
+		t.Fatalf("pick with /dev/null: %v", err)
+	}
+	in.Close()
+	if _, err := pick(items, "Sole Reader", false, time.Second); err == nil {
+		t.Fatal("pick accepted a closed stdin descriptor")
+	}
+	if diagnostics, err := os.ReadFile(stderr); err != nil || len(diagnostics) != 0 {
+		t.Fatalf("unusable stdin displayed a terminal prompt: %q, %v", diagnostics, err)
+	}
+	for _, tc := range []struct {
+		name, input string
+		terminal    bool
+		wantItem    bool
+		wantError   bool
+	}{
+		{name: "closed pipe", wantError: true},
+		{name: "piped choice", input: "1\n", wantItem: true},
+		{name: "piped cancel", input: "\n"},
+		{name: "explicit terminal at EOF", terminal: true},
+		{name: "explicit terminal choice", input: "1\n", terminal: true, wantItem: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			in, writer, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer in.Close()
+			_, err = io.WriteString(writer, tc.input)
+			writer.Close()
+			if err != nil {
+				t.Fatal(err)
+			}
+			os.Stdin = in
+			got, err := pick(items, "Sole Reader", tc.terminal, time.Second)
+			if (err != nil) != tc.wantError || (got != nil) != tc.wantItem {
+				t.Fatalf("pick returned %v, %v", got, err)
+			}
+		})
+	}
+}
+
+func TestPickerTimesOutNativeHelper(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	t.Setenv("WAYLAND_DISPLAY", "test")
+	stopped := filepath.Join(dir, "stopped")
+	t.Setenv("PICKER_STOPPED", stopped)
+	script := `#!/bin/sh
+trap ': > "$PICKER_STOPPED"; exit 1' TERM
+while :; do /bin/sleep 1; done
+`
+	if err := os.WriteFile(filepath.Join(dir, "omarchy-menu-select"), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	items := []headline{{article{Title: "Headline", URL: origin + "/art/story"}, "Homepage"}}
+	_, err := pick(items, "Sole Reader", false, 100*time.Millisecond)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("expected picker timeout, got %v", err)
+	}
+	if _, err := os.Stat(stopped); err != nil {
+		t.Fatalf("native helper missed cancellation: %v", err)
 	}
 }
