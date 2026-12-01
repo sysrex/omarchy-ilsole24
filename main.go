@@ -19,7 +19,7 @@ import (
 	"unsafe"
 )
 
-const usage = "Usage: sole-reader [pick | terminal | refresh | waybar]"
+const usage = "Usage: sole-reader [pick | terminal | refresh | waybar | json | open URL]"
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -30,17 +30,17 @@ func main() {
 
 func run(args []string) error {
 	mode := "pick"
-	if len(args) == 1 {
+	if len(args) >= 1 {
 		mode = args[0]
 	}
-	if len(args) > 1 {
+	if len(args) > 1 && !(mode == "open" && len(args) == 2) {
 		return errors.New(usage)
 	}
 	switch mode {
 	case "-h", "--help", "help":
 		fmt.Println(usage)
 		return nil
-	case "pick", "terminal", "refresh", "waybar":
+	case "pick", "terminal", "refresh", "waybar", "json", "open":
 	default:
 		return errors.New(usage)
 	}
@@ -58,6 +58,12 @@ func run(args []string) error {
 		return err
 	}
 	path := filepath.Join(cacheDir, "sole-reader", "headlines.json")
+	if mode == "open" {
+		if len(args) != 2 {
+			return errors.New(usage)
+		}
+		return launch(cfg, article{URL: args[1]}, 4*time.Second)
+	}
 	if mode == "waybar" {
 		saved, err := loadCache(path)
 		if err != nil {
@@ -76,6 +82,9 @@ func run(args []string) error {
 		return refreshErr
 	}
 	items := headlines(saved, cfg.Feeds)
+	if mode == "json" {
+		return printJSON(items, 10, refreshErr)
+	}
 	if len(items) == 0 {
 		if refreshErr != nil {
 			return refreshErr
@@ -273,4 +282,31 @@ func printWaybar(saved cache, cfg config) error {
 		tooltip = html.EscapeString(items[0].Title + " · " + items[0].Feed)
 	}
 	return json.NewEncoder(os.Stdout).Encode(map[string]string{"text": label, "tooltip": tooltip})
+}
+
+// printJSON writes the newest headlines for the bar panel. A refresh error is
+// reported alongside any cached headlines so the panel can still show them.
+func printJSON(items []headline, limit int, refreshErr error) error {
+	type row struct {
+		Title     string `json:"title"`
+		URL       string `json:"url"`
+		Feed      string `json:"feed"`
+		Summary   string `json:"summary"`
+		Published string `json:"published"`
+	}
+	out := struct {
+		Items []row  `json:"items"`
+		Error string `json:"error,omitempty"`
+	}{Items: []row{}}
+	for _, item := range items[:min(len(items), limit)] {
+		r := row{Title: item.Title, URL: item.URL, Feed: item.Feed, Summary: item.Summary}
+		if !item.Published.IsZero() {
+			r.Published = item.Published.Local().Format("02 Jan 15:04")
+		}
+		out.Items = append(out.Items, r)
+	}
+	if refreshErr != nil {
+		out.Error = refreshErr.Error()
+	}
+	return json.NewEncoder(os.Stdout).Encode(out)
 }

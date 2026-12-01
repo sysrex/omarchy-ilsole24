@@ -4,7 +4,7 @@
   "name": "Sole Reader",
   "version": "1.0.0",
   "author": "sysrex",
-  "description": "Opens the Sole Reader headline picker from the Omarchy bar.",
+  "description": "Shows the ten newest Il Sole 24 Ore headlines in a newspaper-style panel under the Omarchy bar icon.",
   "kinds": ["bar-widget"],
   "entryPoints": {
     "barWidget": "BarWidget.qml"

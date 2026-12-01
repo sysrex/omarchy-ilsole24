@@ -1,6 +1,6 @@
 # Sole Reader for Omarchy
 
-Browse Il Sole 24 Ore headlines from your Omarchy bar. Click the newspaper icon, type to find a headline, and press Enter to open it in your browser.
+Browse Il Sole 24 Ore headlines from your Omarchy bar. Click the newspaper icon and a front page of the ten newest headlines drops down under it. Click a story, or use the arrow keys and Enter, to open it in your browser.
 
 Sole Reader reads public RSS feeds and keeps a small local cache of headlines. Your browser opens the article on the publisher’s site, where subscriber articles use your own sign-in. Sole Reader is an independent project.
 
@@ -37,6 +37,8 @@ The default feeds are **Homepage, Italia, Economia, Finanza, and Norme e Tributi
 
 | Command | What it does |
 | --- | --- |
+| `sole-reader json` | Refreshes if due and prints the ten newest headlines as JSON. The bar panel uses this. |
+| `sole-reader open URL` | Opens an Il Sole 24 Ore article URL in your browser. |
 | `sole-reader` | Opens the picker. Uses Omarchy’s selector, Walker, or the terminal, in that order. |
 | `sole-reader terminal` | Opens the numbered terminal picker directly. |
 | `sole-reader refresh` | Refreshes feeds that are due without opening the picker. |
