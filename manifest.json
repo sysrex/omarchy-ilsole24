@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.sysrex.sole-reader",
   "name": "Sole Reader",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "sysrex",
   "description": "Shows the ten newest Il Sole 24 Ore headlines in a newspaper-style panel under the Omarchy bar icon.",
   "kinds": ["bar-widget"],
